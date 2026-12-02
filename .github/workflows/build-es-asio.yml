@@ -32,6 +32,20 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Prepare ASIO SDK (workaround for broken Expand-Archive)
+        shell: pwsh
+        run: |
+          $sdkDir = "$env:RUNNER_TEMP\asio-sdk"
+          New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
+          Invoke-WebRequest -Uri https://www.steinberg.net/asiosdk -OutFile "$sdkDir\asio_sdk.zip"
+          tar -xf "$sdkDir\asio_sdk.zip" -C $sdkDir
+          $inner = Get-ChildItem $sdkDir -Directory | Where-Object { $_.Name -like 'asio*' } | Select-Object -First 1
+          if (-not $inner) { throw "ASIO SDK folder not found after extraction" }
+          if (-not (Test-Path "$($inner.FullName)\host")) { throw "ASIO SDK folder has no host/ subfolder" }
+          if (-not (Test-Path "$($inner.FullName)\common")) { throw "ASIO SDK folder has no common/ subfolder" }
+          "CPAL_ASIO_DIR=$($inner.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "CPAL_ASIO_DIR set to $($inner.FullName)"
+
       - name: Build SoundCraft with ASIO
         run: cargo build --release -p soundcraft --features asio
 
